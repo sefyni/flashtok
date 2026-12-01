@@ -95,9 +95,22 @@ function scopeCards(){
   const k = S.gameScope || "all";
   if (k === "cc") { const x = ccActive().find(y => ALL.some(c => inCC(y, c))); if (x) return ALL.filter(c => inCC(x, c)); }
   if (k.startsWith("m:")) { const cs = ALL.filter(c => c.matiere === k.slice(2)); if (cs.length) return cs; }
+  if (k.startsWith("p:")) { const [mn, pn] = k.slice(2).split("|"), m = MATIERES.find(x => x.nom === mn), pt = m && (m.parties || []).find(x => x.nom === pn);
+    if (pt) { const cs = ALL.filter(c => c.matiere === mn && pt.chapitres.includes(c.chapitre)); if (cs.length) return cs; } }
+  if (k.startsWith("c:")) { const [mn, ch] = k.slice(2).split("|"); const cs = ALL.filter(c => c.matiere === mn && c.chapitre === ch); if (cs.length) return cs; }
   return ALL;
 }
-const scopeName = () => (scopes().find(s => s.k === (S.gameScope || "all")) || { nom:"Tout" }).nom;
+// sous-catégories de la matière choisie (parties puis séances / métiers)
+const scopeMat = () => { const k = S.gameScope || "all"; return /^[mpc]:/.test(k) ? k.slice(2).split("|")[0] : null; };
+function subScopes(){
+  const mn = scopeMat(), m = mn && MATIERES.find(x => x.nom === mn); if (!m) return [];
+  const has = ch => ALL.some(c => c.matiere === mn && c.chapitre === ch), out = [];
+  const chs = m.parties ? m.parties.flatMap(p => p.chapitres) : [...new Set([...(m.chapitres || []), ...ALL.filter(c => c.matiere === mn).map(c => c.chapitre).filter(Boolean)])];
+  (m.parties || []).forEach(p => { if (p.chapitres.some(has)) out.push({ k:"p:" + mn + "|" + p.nom, nom:p.nom.split(" · ")[0] + " (tout)" }); });
+  chs.filter(has).forEach(ch => out.push({ k:"c:" + mn + "|" + ch, nom:P.chLabel(ch) }));
+  return out.length > 1 ? out : [];
+}
+const scopeName = () => { const k = S.gameScope || "all", x = [...scopes(), ...subScopes()].find(s => s.k === k); return x ? (k.startsWith("m:") || k === "all" || k === "cc" ? x.nom : (scopeMat() + " · " + x.nom)) : "Tout"; };
 
 // les erreurs de la partie reviennent dans « À revoir »
 function flushErrors(errs){
@@ -402,7 +415,7 @@ window.renderJeux = function(){
     return `<button class="gtile" data-play="${d.k}" ${ok ? "" : "disabled"}><span class="gi" style="--gc:${d.col}">${ic(d.icon, 26, "#fff")}</span><span><b>${d.name}</b><small>${d.desc}${d.count ? " " + d.count(cs) + "." : ""}</small>${rec ? `<span class="rec">${ic("trophy", 12, "#face15")} ${rec}</span>` : ""}${ok ? "" : `<span class="rec" style="color:var(--muted)">Rien à jouer ici : choisis « Tout »</span>`}</span></button>`; };
   $("pgJeux").innerHTML = `<div class="ohead" style="padding:0 0 10px"><button class="x" data-j="back">‹</button><div class="tt" style="text-align:center;margin-right:46px"><span class="ico-row">${ic("zap", 18)} Jeux</span></div></div>
     <p class="note" style="margin-top:0">Tout vient de tes cours. Tes erreurs reviennent dans « À revoir ».</p>
-    <div class="sect">Sur quoi</div><div class="chips">${scopes().map(s => `<button data-sc="${esc(s.k)}" class="${(S.gameScope || "all") === s.k ? "on" : ""}">${esc(s.nom)}</button>`).join("")}</div>
+    <div class="sect">Sur quoi</div><div class="chips">${scopes().map(s => `<button data-sc="${esc(s.k)}" class="${(S.gameScope || "all") === s.k || (s.k.startsWith("m:") && s.k.slice(2) === scopeMat()) ? "on" : ""}">${esc(s.nom)}</button>`).join("")}</div>${(() => { const sub = subScopes(); return sub.length ? `<div class="sect">Dans ${esc(scopeMat())}</div><div class="chips">${sub.map(s => `<button data-sc="${esc(s.k)}" class="${(S.gameScope || "all") === s.k ? "on" : ""}">${esc(s.nom)}</button>`).join("")}</div>` : ""; })()}
     <button class="gtile" data-play="surprise" style="background:linear-gradient(135deg,#fe2c55,#7b3cff);border:0"><span class="gi" style="--gc:rgba(0,0,0,.25)">${ic("shuffle", 26, "#fff")}</span><span><b>Surprise</b><small style="color:#fff;opacity:.85">Un jeu au hasard. Laisse-toi porter.</small></span></button>
     ${SECTIONS.map(([sec, nom]) => { const ds = REG.filter(d => d.sec === sec); return ds.length ? `<div class="sect">${nom}</div>` + ds.map(tile).join("") : ""; }).join("")}`;
 };
